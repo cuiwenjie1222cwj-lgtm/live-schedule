@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>直播排班</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1a1a1a;--muted:#8a8f98;--border:#e6e8ec;--accent:#2563eb;--chip:#eef4ff}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1c1f26;--text:#f2f3f5;--muted:#9aa0aa;--border:#2c3038;--accent:#6ea8fe;--chip:#1d2b45}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:16px 14px 32px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--muted);font-size:12px;margin-bottom:14px}
+.dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
+.dates button{flex:0 0 auto;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:6px 14px;font-size:14px}
+.dates button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-size:15px;margin-bottom:10px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.filters button{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:4px 12px;font-size:13px}
+.filters button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.room{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:12px 0}
+.room h2{font-size:15px;margin:0 0 6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border)}
+.row:first-of-type{border-top:none}
+.name{font-weight:600}
+.chip{font-size:12px;background:var(--chip);color:var(--accent);border-radius:999px;padding:2px 9px;margin-left:6px;white-space:nowrap}
+.times{text-align:right;font-size:12px;color:var(--muted);line-height:1.55}
+.times b{color:var(--text)}
+.rest{opacity:.55}.empty{color:var(--muted);text-align:center;padding:24px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>📋 直播排班</h1>
+<div class="sub" id="sub">加载中…</div>
+<div class="dates" id="dates"></div>
+<input type="search" id="q" placeholder="🔍 搜人名">
+<div class="filters" id="roomF"></div>
+<div class="filters" id="shiftF"></div>
+<div id="list"></div>
+</div>
+<script>
+let DATA=null,curDate=null,roomSel="全部",shiftSel="全部";
+const SHIFTS=["全部","早班","中班","晚班","早班1","早班2","晚班1","晚班2","休假"];
+const ROOMS=["全部","外卖直播间","通勤直播间"];
+function fmt(d){const p=d.split("-");return (+p[1])+"月"+(+p[2])+"日"}
+function renderFilters(){
+  roomF.innerHTML=ROOMS.map(r=>`<button class="${r===roomSel?'on':''}" onclick="roomSel='${r}';render()">${r==="全部"?"全部直播间":r}</button>`).join("");
+  shiftF.innerHTML=SHIFTS.map(s=>`<button class="${s===shiftSel?'on':''}" onclick="shiftSel='${s}';render()">${s==="全部"?"全部班次":s}</button>`).join("");
+  dates.innerHTML=DATA.days.map(d=>`<button class="${d.date===curDate?'on':''}" onclick="curDate='${d.date}';render()">${fmt(d.date)} ${d.weekday}</button>`).join("");
+}
+function render(){
+  renderFilters();
+  const day=DATA.days.find(d=>d.date===curDate);const kw=q.value.trim();let html="";
+  for(const rm of day.rooms){
+    if(roomSel!=="全部"&&rm.room!==roomSel)continue;
+    const people=rm.people.filter(p=>(shiftSel==="全部"||p.shift===shiftSel)&&(!kw||p.name.includes(kw)));
+    if(!people.length)continue;
+    html+=`<div class="room"><h2>${rm.room==="外卖直播间"?"🛵":"🚇"} ${rm.room}</h2>`;
+    for(const p of people){
+      const s=DATA.shifts[p.shift]||{clock:"",live:[]};
+      const t=p.shift==="休假"?"—":`打卡 <b>${s.clock}</b><br>直播 ${s.live.join(" · ")}`;
+      html+=`<div class="row ${p.shift==="休假"?"rest":""}"><span><span class="name">${p.name}</span><span class="chip">${p.shift}</span></span><span class="times">${t}</span></div>`;
+    }
+    html+="</div>";
+  }
+  list.innerHTML=html||'<div class="empty">没有符合条件的人</div>';
+}
+q.addEventListener("input",render);
+fetch("data.json?t="+Date.now()).then(r=>r.json()).then(d=>{
+  DATA=d;curDate=d.days[0].date;
+  sub.textContent="更新于 "+d.updated_at+" · 打卡即上班时间";
+  render();
+}).catch(()=>{sub.textContent="排班数据加载失败，请刷新重试"});
+</script>
+</body>
+</html>
